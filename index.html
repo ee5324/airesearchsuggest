@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 研究主題引導工具</title>
+    <!-- 引入 jsPDF 與 html2canvas 函式庫，用於生成 PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+
+        :root {
+            --primary-color: #007bff;
+            --secondary-color: #6c757d;
+            --bg-color: #f8f9fa;
+            --ai-message-bg: #e9f5ff;
+            --user-message-bg: #d1e7dd;
+            --font-family: 'Noto Sans TC', sans-serif;
+        }
+
+        body {
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 1rem;
+            box-sizing: border-box;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            box-shadow: 0 8px 30px rgba(0,0,0,0.12);
+            display: flex;
+            flex-direction: column;
+            position: relative; /* 為了重新開始按鈕定位 */
+        }
+
+        /* 新增：重新開始按鈕 */
+        #restart-btn {
+            position: absolute;
+            top: 1.5rem;
+            right: 1.5rem;
+            background: none;
+            border: 1px solid #ccc;
+            color: var(--secondary-color);
+            border-radius: 5px;
+            padding: 0.3rem 0.6rem;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        #restart-btn:hover {
+            background: #eee;
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary-color);
+            margin-bottom: 1.5rem;
+            font-weight: 700;
+        }
+
+        .chat-window {
+            height: 350px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 1rem;
+            overflow-y: auto;
+            margin-bottom: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.8rem;
+        }
+
+        .message {
+            padding: 0.75rem 1.25rem;
+            border-radius: 20px;
+            max-width: 85%;
+            line-height: 1.6;
+            opacity: 0;
+            transform: translateY(10px);
+            animation: fadeIn 0.5s forwards;
+            white-space: pre-wrap; /* 讓換行符號生效 */
+        }
+
+        .ai-message {
+            background-color: var(--ai-message-bg);
+            align-self: flex-start;
+            border-bottom-left-radius: 5px;
+        }
+
+        .user-message {
+            background-color: var(--user-message-bg);
+            align-self: flex-end;
+            border-bottom-right-radius: 5px;
+        }
+        
+        .thinking-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .thinking-indicator .dot {
+            width: 8px;
+            height: 8px;
+            background-color: var(--secondary-color);
+            border-radius: 50%;
+            animation: bounce 1.4s infinite ease-in-out both;
+        }
+        .thinking-indicator .dot:nth-child(1) { animation-delay: -0.32s; }
+        .thinking-indicator .dot:nth-child(2) { animation-delay: -0.16s; }
+
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1.0); }
+        }
+
+        @keyframes fadeIn {
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        #input-area {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        #initial-input {
+            flex-grow: 1;
+            padding: 0.8rem;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+            font-size: 1rem;
+        }
+        
+        #initial-input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
+        }
+
+        .btn {
+            padding: 0.8rem 1rem;
+            border: none;
+            background-color: var(--primary-color);
+            color: white;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-family: var(--font-family);
+            transition: background-color 0.2s;
+        }
+        
+        .btn:hover:not(:disabled) {
+            background-color: #0056b3;
+        }
+        .btn:disabled {
+            background-color: #a0c3e6;
+            cursor: not-allowed;
+        }
+        
+        .option-item {
+            display: block;
+            width: 100%;
+            padding: 0.8rem;
+            margin-top: 0.5rem;
+            border: 1px solid var(--primary-color);
+            background-color: white;
+            color: var(--primary-color);
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: left;
+            font-size: 1rem;
+            font-family: var(--font-family);
+            transition: all 0.2s;
+            box-sizing: border-box;
+        }
+        .option-item:hover {
+             transform: translateY(-2px);
+             box-shadow: 0 4px 8px rgba(0,0,0,0.05);
+        }
+        .option-item.selected {
+            background-color: var(--primary-color);
+            color: white;
+            border-color: #0056b3;
+        }
+        
+        .actions-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+        .actions-container .btn {
+            flex-grow: 1;
+        }
+        .secondary-btn {
+            background-color: transparent;
+            color: var(--secondary-color);
+            border: 1px solid #ccc;
+        }
+        .secondary-btn:hover:not(:disabled) {
+            background-color: var(--secondary-color);
+            color: white;
+        }
+        #other-input-container {
+            margin-top: 1rem;
+            display: flex;
+            gap: 0.5rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <button id="restart-btn" title="重新開始">↻</button>
+    <h1>AI 研究主題探索旅程</h1>
+    <div class="chat-window" id="chat-window">
+        <!-- 對話內容會透過 JavaScript 動態加入 -->
+    </div>
+    <div id="input-area">
+         <input type="text" id="initial-input" placeholder="請輸入您初步的研究想法...">
+         <button id="submit-btn" class="btn">開始</button>
+    </div>
+    <div class="options-container" id="options-container">
+        <!-- 選項按鈕會透過 JavaScript 動態加入 -->
+    </div>
+</div>
+
+<script>
+    const chatWindow = document.getElementById('chat-window');
+    const inputArea = document.getElementById('input-area');
+    const initialInput = document.getElementById('initial-input');
+    const submitBtn = document.getElementById('submit-btn');
+    const optionsContainer = document.getElementById('options-container');
+    const restartBtn = document.getElementById('restart-btn');
+
+    let conversationHistory = [];
+    let currentStep = 0;
+    const MAX_STEPS = 5;
+    let isLoading = false;
+
+    const API_KEY = "";
+    const API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${API_KEY}`;
+
+    async function callGeminiAPI(payload, retries = 3, delay = 1000) {
+        for (let i = 0; i < retries; i++) {
+            try {
+                const response = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const result = await response.json();
+                if (result.candidates && result.candidates[0].content.parts[0].text) {
+                    return result.candidates[0].content.parts[0].text;
+                } else {
+                    throw new Error("Received an empty or malformed response from AI.");
+                }
+            } catch (error) {
+                console.error(`Attempt ${i + 1} failed:`, error);
+                if (i === retries - 1) throw error;
+                await new Promise(resolve => setTimeout(resolve, delay * Math.pow(2, i)));
+            }
+        }
+    }
+    
+    // ***** 關鍵修改：新增 Markdown 轉 HTML 的函式 *****
+    function markdownToHtml(text) {
+        if (!text) return '';
+        // 處理粗體 (**文字**)
+        let processedText = text.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
+        // 處理換行
+        processedText = processedText.replace(/\n/g, '<br>');
+        return processedText;
+    }
+
+    // ***** 關鍵修改：讓 displayMessage 使用 markdownToHtml 函式 *****
+    function displayMessage(text, sender, delay = 0) {
+         setTimeout(() => {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message', sender === 'ai' ? 'ai-message' : 'user-message');
+            if (sender === 'ai') {
+                // 只對 AI 的訊息進行 Markdown 解析
+                messageDiv.innerHTML = markdownToHtml(text);
+            } else {
+                // 使用者的訊息直接顯示，避免解析到非預期的 HTML
+                messageDiv.textContent = text;
+            }
+            chatWindow.appendChild(messageDiv);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }, delay);
+    }
+    
+    function toggleLoading(show) {
+        isLoading = show;
+        submitBtn.disabled = show;
+        document.querySelectorAll('.options-container button, .options-container .option-item').forEach(el => el.style.pointerEvents = show ? 'none' : 'auto');
+        
+        const existingLoader = document.getElementById('thinking-loader');
+        if(existingLoader) existingLoader.remove();
+
+        if (show) {
+            optionsContainer.innerHTML = '';
+            const loaderMessage = document.createElement('div');
+            loaderMessage.id = 'thinking-loader';
+            loaderMessage.classList.add('message', 'ai-message');
+            // 此處為靜態內容，不需解析
+            loaderMessage.innerHTML = `<div class="thinking-indicator"><span>AI 思考中...</span><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>`;
+            chatWindow.appendChild(loaderMessage);
+            chatWindow.scrollTop = chatWindow.scrollHeight;
+        }
+    }
+
+    async function getAndShowNextOptions() {
+        toggleLoading(true);
+        
+        const context = conversationHistory.join(' -> ');
+        
+        let prompt = '';
+        if (currentStep === 0) {
+            // 第 1 輪：嚴格禁止學術化，必須從「生活觀察」角度出發
+            prompt = `你是一位非常有童心、善於引導國小六年級學生的老師。你的任務是幫助學生發想「獨立研究」題目。學生的初步想法是：「${context}」。請「嚴格禁止」使用任何困難、學術性的詞彙（例如：政策效果、使用者體驗、材料科學、心理影響）。你必須用「小學生的口吻」，提供 4 個「好玩、可以動手做、跟生活有關」的研究方向。選項必須非常簡單有趣。請務必參考這個格式範例：如果主題是「吸管」，你「必須」提供像 ["調查哪種環保吸管最好用", "生活中還有哪些東西可以當吸管", "用吸管做有趣的科學玩具", "紀錄我們一天會用掉多少吸管"] 這樣的建議。請只回傳一個 JSON 格式的陣列。`;
+        } else if (currentStep === 1) {
+            // 第 2 輪：聚焦到「具體操作或現象」，維持口語化
+            prompt = `你是一位指導國小六年級資優生進行獨立研究的老師。學生的主題目前進展到：「${context}」。這個方向很棒！請提供 4 個更具體的「可以觀察或動手做的事情」，引導他/她進一步聚焦。選項要簡潔且像是小朋友會說的話。請只回傳一個 JSON 格式的陣列。例如，如果進展到「吸管 -> 調查哪種環保吸管最好用」，你可以提供 ["測試哪種吸管喝珍珠奶茶最順利", "比較紙吸管和甘蔗吸管誰泡水比較久", "把不同吸管拿去冰，看誰會變脆", "問問看同學最喜歡哪一種環保吸管"]。`;
+        } else if (currentStep === 2) { 
+            // 第 3 輪：開始「偷偷地」轉換為學術研究問題
+            prompt = `你是一位指導國小六年級資優生進行獨立研究的老師。學生的主題目前進展到：「${context}」。我們快要找到研究題目了！請基於這個方向，提出 4 個清楚的「研究問題」。請「嘗試」使用「探討...對...的影響」或「比較...與...的效益」這類正式格式來包裝題目，但「內容要維持簡單口語」。請只回傳一個 JSON 格式的陣列。例如，如果進展到「...比較紙吸管和甘蔗吸管誰泡水比較久」，你可以提供 ["探討不同溫度對紙吸管軟化速度的影響", "比較紙吸管與甘蔗吸管在酸性飲料中的耐用度", "研究為紙吸管上蠟對其防水效益的影響", "調查不同廠牌紙吸管的硬度差異"]。`;
+        } else if (currentStep === 3) {
+            // 第 4 輪：思考「研究變因」
+            prompt = `你是一位指導國小六年級資優生進行獨立研究的老師。學生的主題目前進展到：「${context}」。這是一個很棒的研究問題！為了讓研究更完整，請提供 4 個可以測量的「變因」或比較的「對象」，引導學生思考細節。選項要簡潔且具體。請只回傳一個 JSON 格式的陣列。例如，如果問題是「探討不同溫度對紙吸管軟化速度的影響」，你可以提供 ["變因：控制水溫在 10度、30度、50度", "變因：測量吸管變軟到無法使用的時間", "對象：選擇三家不同品牌的紙吸管", "對象：除了水以外，也用牛奶和果汁來測試"]。`;
+        } else { // currentStep === 4
+            // 第 5 輪：思考「研究限制與延伸」
+            prompt = `你是一位指導國小六年級資優生進行獨立研究的老師。學生的主題目前進展到：「${context}」。計畫越來越完整了！為了讓研究更嚴謹，請提供 4 個可以加入的「控制變因」或「延伸想法」，讓研究更有深度。選項要簡潔且能激發創意。請只回傳一個 JSON 格式的陣列。例如，如果計畫是「變因：控制水溫在 10度、30度、50度」，你可以提供 ["控制變因：每次實驗用的水量要一樣多", "控制變因：攪拌飲料的次數要固定", "延伸想法：除了紙吸管，也拿塑膠吸管來做對照組", "延伸想法：研究看看吸管的顏色會不會影響人的食慾"]。`;
+        }
+        
+        const payload = { contents: [{ parts: [{ text: prompt }] }] };
+
+        try {
+            let responseText = await callGeminiAPI(payload);
+            
+            const jsonMatch = responseText.match(/(\[[\s\S]*?\])/);
+            if (jsonMatch && jsonMatch[1]) {
+                responseText = jsonMatch[1];
+            } else {
+                console.warn("AI 回應格式不符預期，嘗試直接解析。");
+            }
+
+            const options = JSON.parse(responseText);
+            
+            toggleLoading(false);
+            
+            let aiQuestion = "不錯喔！你對哪個方向比較有興趣？ (可以多選)";
+            if (currentStep === 1) aiQuestion = "很好！那我們可以從哪個現象開始觀察呢？ (可以多選)";
+            else if (currentStep === 2) aiQuestion = "這些研究問題哪個聽起來最棒？ (可以多選)";
+            else if (currentStep === 3) aiQuestion = "那我們要怎麼設計實驗呢？ (可以多選)";
+            else if (currentStep >= 4) aiQuestion = "太好了！最後一步，要不要加點什麼讓研究更酷？ (可以多選)";
+
+            displayMessage(aiQuestion, 'ai');
+            
+            options.forEach(option => {
+                const optionDiv = document.createElement('div');
+                optionDiv.className = 'option-item';
+                // ***** 關鍵修改：選項按鈕也使用 markdownToHtml *****
+                optionDiv.innerHTML = markdownToHtml(option);
+                optionDiv.onclick = () => optionDiv.classList.toggle('selected');
+                optionsContainer.appendChild(optionDiv);
+            });
+            
+            const actionsContainer = document.createElement('div');
+            actionsContainer.className = 'actions-container';
+
+            const otherBtn = document.createElement('button');
+            otherBtn.className = 'btn secondary-btn';
+            otherBtn.innerText = '其他(自己想)';
+            otherBtn.onclick = handleOtherOption;
+            actionsContainer.appendChild(otherBtn);
+            
+            const regenerateBtn = document.createElement('button');
+            regenerateBtn.className = 'btn secondary-btn';
+            regenerateBtn.innerText = '換一批建議';
+            regenerateBtn.onclick = getAndShowNextOptions;
+            actionsContainer.appendChild(regenerateBtn);
+
+            const confirmBtn = document.createElement('button');
+            confirmBtn.className = 'btn';
+            confirmBtn.innerText = '確定，下一步！';
+            confirmBtn.onclick = handleConfirmSelection;
+            actionsContainer.appendChild(confirmBtn);
+            
+            const stopBtn = document.createElement('button');
+            stopBtn.className = 'btn';
+            stopBtn.style.backgroundColor = 'var(--secondary-color)';
+            stopBtn.innerText = '停止討論並總結';
+            stopBtn.onclick = () => generateFinalTopicAndAssessment(true);
+            actionsContainer.appendChild(stopBtn);
+
+
+            optionsContainer.appendChild(actionsContainer);
+
+        } catch (error) {
+            console.error("獲取 AI 建議時出錯:", error);
+            toggleLoading(false);
+            displayMessage("哎呀，我的網路好像有點問題，請稍後再試一次喔！", 'ai');
+        }
+    }
+    
+    function handleOtherOption() {
+        const existingInput = document.getElementById('other-input-container');
+        if (existingInput) return;
+
+        const container = document.createElement('div');
+        container.id = 'other-input-container';
+        
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.placeholder = '請輸入你的想法...';
+        input.style.flexGrow = '1';
+        
+        const submitOtherBtn = document.createElement('button');
+        submitOtherBtn.innerText = '送出';
+        submitOtherBtn.className = 'btn';
+        submitOtherBtn.onclick = () => {
+            if (input.value.trim()) {
+                const otherDiv = document.createElement('div');
+                otherDiv.className = 'option-item selected';
+                otherDiv.innerText = input.value.trim();
+                otherDiv.style.display = 'none';
+                optionsContainer.prepend(otherDiv);
+                handleConfirmSelection();
+            }
+        };
+
+        container.appendChild(input);
+        container.appendChild(submitOtherBtn);
+        optionsContainer.appendChild(container);
+    }
+
+    async function handleConfirmSelection() {
+        if (isLoading) return;
+        const selectedItems = document.querySelectorAll('.option-item.selected');
+        if (selectedItems.length === 0) {
+            alert('請至少選擇一個選項，或是輸入自己的想法喔！');
+            return;
+        }
+
+        const selectedTexts = Array.from(selectedItems).map(item => item.innerText);
+        const combinedSelection = selectedTexts.join('，而且也想研究');
+
+        displayMessage(combinedSelection, 'user');
+        conversationHistory.push(combinedSelection);
+        currentStep++;
+
+        if (currentStep < MAX_STEPS) {
+            await getAndShowNextOptions();
+        } else {
+            await generateFinalTopicAndAssessment(false);
+        }
+    }
+
+    async function generateFinalTopicAndAssessment(isStoppedByUser) {
+        toggleLoading(true);
+        optionsContainer.innerHTML = '';
+        
+        const context = conversationHistory.join(' -> ');
+        const finalMessage = isStoppedByUser ? "好的，那我們就目前的討論來做個總結！" : "太棒了！我們已經有足夠的資訊了。";
+        displayMessage(finalMessage, 'ai');
+
+        try {
+            const assessmentPrompt = `你是一位專業且風趣的國小資優班獨立研究指導老師。請根據和學生的這段對話紀錄，為他做一份總結報告。
+            
+            對話紀錄：「${context}」
+            
+            報告應包含三個部分，請用 Markdown 的粗體語法 (例如：**最終主題建議**) 來標示標題:
+            1.  **最終主題建議**：將對話內容潤飾成一個「符合學術格式」的研究主題，例如「探討 A 對 B 的影響之研究」或「比較 X 與 Y 之效益分析」。主題名稱要正式，但研究內容要適合國小六年級學生執行。
+            2.  **我們可以這樣進行**：用條列式、簡單易懂的步驟，說明這個研究可以怎麼做 (例如：1. 先上網找資料、2. 設計簡單的問卷問同學、3. 整理結果做成圖表)。
+            3.  **讓研究更酷的點子**：提出 1-2 個可以讓研究更有趣的小建議。
+            
+            請用鼓勵、親切且易懂的語言，以繁體中文回答。`;
+            const assessmentPayload = { contents: [{ parts: [{ text: assessmentPrompt }] }] };
+            const assessment = await callGeminiAPI(assessmentPayload);
+            // ***** 關鍵修改：最終報告也透過 displayMessage 處理，不需手動換行 *****
+            displayMessage(assessment, 'ai', 1500);
+
+            const pdfBtn = document.createElement('button');
+            pdfBtn.className = 'btn';
+            pdfBtn.innerText = '下載 PDF 報告';
+            pdfBtn.style.marginTop = '1rem';
+            pdfBtn.onclick = exportToPDF;
+            optionsContainer.appendChild(pdfBtn);
+
+        } catch (error) {
+            console.error("生成最終報告時出錯:", error);
+            displayMessage("糟糕，總結報告的時候好像卡住了，請再試一次！", 'ai');
+        } finally {
+            toggleLoading(false);
+        }
+    }
+    
+    function exportToPDF() {
+        const { jsPDF } = window.jspdf;
+        const chatContent = document.getElementById('chat-window');
+        displayMessage("正在為您產生PDF，請稍候...", 'ai');
+        
+        html2canvas(chatContent, {
+            useCORS: true,
+            scrollY: -window.scrollY,
+            scale: 2 // 提高解析度
+        }).then(canvas => {
+            const imgData = canvas.toDataURL('image/png');
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pdfWidth = pdf.internal.pageSize.getWidth();
+            const pdfHeight = pdf.internal.pageSize.getHeight();
+            const imgProps = pdf.getImageProperties(imgData);
+            const imgHeight = (imgProps.height * pdfWidth) / imgProps.width;
+            let heightLeft = imgHeight;
+            let position = 0;
+
+            pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+            heightLeft -= pdfHeight;
+
+            while (heightLeft > 0) {
+                position = heightLeft - imgHeight;
+                pdf.addPage();
+                pdf.addImage(imgData, 'PNG', 0, position, pdfWidth, imgHeight);
+                heightLeft -= pdfHeight;
+            }
+            pdf.save('研究主題探索報告.pdf');
+        }).catch(err => {
+            console.error("PDF generation error:", err);
+            alert("產生PDF失敗，請再試一次。");
+        });
+    }
+
+    function resetApp() {
+        conversationHistory = [];
+        currentStep = 0;
+        chatWindow.innerHTML = '';
+        optionsContainer.innerHTML = '';
+        inputArea.style.display = 'flex';
+        initialInput.value = '';
+        displayMessage("您好！我是您的 AI 研究主題引導員。<br><br>我們重新開始吧！請輸入您感興趣的任何領域或關鍵字。", "ai");
+    }
+
+    // --- 事件監聽 ---
+    submitBtn.onclick = async () => {
+        const initialIdea = initialInput.value.trim();
+        if (initialIdea === '' || isLoading) return;
+        
+        conversationHistory = [initialIdea];
+        currentStep = 0;
+        displayMessage(initialIdea, 'user');
+        inputArea.style.display = 'none';
+        
+        await getAndShowNextOptions();
+    };
+    
+    restartBtn.onclick = resetApp;
+
+    initialInput.addEventListener('keyup', (event) => {
+        if (event.key === "Enter") submitBtn.click();
+    });
+
+    // --- 初始訊息 ---
+    // 初始訊息是靜態 HTML，不需解析
+    displayMessage("您好！我是您的 AI 研究主題引導員。<br><br>我們重新開始吧！請輸入您感興趣的任何領域或關鍵字。", "ai");
+
+</script>
+
+</body>
+</html>
+
